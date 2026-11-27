@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Material You
+Description=Soft geometric motion for the boot sequence
+ModuleName=script
+
+[script]
+ImageDir=@themeDir@
+ScriptFile=@themeDir@/grub-my.script

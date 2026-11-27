@@ -1,0 +1,238 @@
+# Only the sprites move. Plymouth keeps ownership of the console and of input.
+Window.SetBackgroundTopColor(0.063, 0.082, 0.125);
+Window.SetBackgroundBottomColor(0.043, 0.059, 0.090);
+Plymouth.SetRefreshRate(30);
+
+sky.source = Image("sky.png");
+mint.source = Image("mint.png");
+lavender.source = Image("lavender.png");
+amber.source = Image("amber.png");
+track.source = Image("track.png");
+runner.source = Image("runner.png");
+dialog.source = Image("dialog.png");
+entry.source = Image("entry.png");
+bullet.source = Image("bullet.png");
+
+sky.sprite = Sprite();
+mint.sprite = Sprite();
+lavender.sprite = Sprite();
+amber.sprite = Sprite();
+track.sprite = Sprite();
+runner.sprite = Sprite();
+dialog.sprite = Sprite();
+entry.sprite = Sprite();
+label.sprite = Sprite();
+answer.sprite = Sprite();
+notice.sprite = Sprite();
+
+state = "normal";
+mode = Plymouth.GetMode();
+phase = 0;
+age = 0;
+notice.visible = 0;
+label.text = "";
+answer.text = "";
+bullet.count = 0;
+for (index = 0; index < 12; index++) {
+    bullet.sprites[index] = Sprite();
+}
+
+fun clamp(number, low, high) {
+    if (number < low) return low;
+    if (number > high) return high;
+    return number;
+}
+
+fun scaled(image, width, height) {
+    return image.Scale(Math.Int(width * scene.scale), Math.Int(height * scene.scale));
+}
+
+fun place(sprite, image, x, y, z) {
+    sprite.SetPosition(x - image.GetWidth() / 2, y - image.GetHeight() / 2, z);
+}
+
+fun fit_text(text, size, max_width) {
+    image = Image.Text(text, 0.91, 0.94, 0.99, 1, "Sans " + Math.Int(size * scene.scale), "center");
+    if (image.GetWidth() > max_width) {
+        height = clamp(Math.Int(image.GetHeight() * max_width / image.GetWidth()), 1, 2048);
+        image = image.Scale(Math.Int(max_width), height);
+    }
+    return image;
+}
+
+fun position_notice() {
+    if (!notice.visible) return;
+    global.notice.image = fit_text(notice.text, 16, scene.width * 0.86);
+    notice.sprite.SetImage(notice.image);
+    place(notice.sprite, notice.image, scene.x, scene.bottom - 40 * scene.scale, 8);
+}
+
+fun position_dialog() {
+    if (state == "normal") return;
+    global.label.image = fit_text(label.text, 21, 456 * scene.scale);
+    label.sprite.SetImage(label.image);
+    place(label.sprite, label.image, scene.x, scene.y - 42 * scene.scale, 13);
+
+    if (state == "question" && answer.text != "") {
+        global.answer.image = fit_text(answer.text, 20, 402 * scene.scale);
+        answer.sprite.SetImage(answer.image);
+        place(answer.sprite, answer.image, scene.x, scene.y + 32 * scene.scale, 13);
+        answer.sprite.SetOpacity(1);
+    } else {
+        answer.sprite.SetOpacity(0);
+    }
+
+    for (index = 0; index < 12; index++) {
+        offset = (index - (bullet.count - 1) / 2) * 16 * scene.scale;
+        place(bullet.sprites[index], bullet.image, scene.x + offset, scene.y + 32 * scene.scale, 13);
+        bullet.sprites[index].SetOpacity(state == "password" && index < bullet.count);
+    }
+}
+
+fun configure_layout() {
+    global.scene.width = Window.GetWidth();
+    global.scene.height = Window.GetHeight();
+    global.scene.x = Window.GetX() + scene.width / 2;
+    global.scene.y = Window.GetY() + scene.height / 2;
+    global.scene.bottom = Window.GetY() + scene.height;
+    global.scene.scale = clamp(scene.height / 780, 0.55, 2.7);
+    if (scene.scale > scene.width / 570)
+        global.scene.scale = clamp(scene.width / 570, 0.15, 2.7);
+
+    global.sky.image = scaled(sky.source, 116, 116);
+    global.mint.image = scaled(mint.source, 116, 116);
+    global.lavender.image = scaled(lavender.source, 116, 116);
+    global.amber.image = scaled(amber.source, 116, 116);
+    global.track.image = scaled(track.source, 134, 6);
+    global.runner.image = scaled(runner.source, 32, 6);
+    global.dialog.image = scaled(dialog.source, 540, 202);
+    global.entry.image = scaled(entry.source, 452, 52);
+    global.bullet.image = scaled(bullet.source, 9, 9);
+
+    sky.sprite.SetImage(sky.image);
+    mint.sprite.SetImage(mint.image);
+    lavender.sprite.SetImage(lavender.image);
+    amber.sprite.SetImage(amber.image);
+    track.sprite.SetImage(track.image);
+    runner.sprite.SetImage(runner.image);
+    dialog.sprite.SetImage(dialog.image);
+    entry.sprite.SetImage(entry.image);
+    for (index = 0; index < 12; index++) {
+        bullet.sprites[index].SetImage(bullet.image);
+    }
+
+    place(track.sprite, track.image, scene.x, scene.y + 111 * scene.scale, 2);
+    place(dialog.sprite, dialog.image, scene.x, scene.y, 10);
+    place(entry.sprite, entry.image, scene.x, scene.y + 32 * scene.scale, 11);
+    position_dialog();
+    position_notice();
+}
+
+fun normal_opacity(opacity) {
+    sky.sprite.SetOpacity(opacity);
+    mint.sprite.SetOpacity(opacity);
+    lavender.sprite.SetOpacity(opacity);
+    amber.sprite.SetOpacity(opacity);
+    track.sprite.SetOpacity(opacity);
+    runner.sprite.SetOpacity(opacity);
+}
+
+fun refresh() {
+    if (state != "normal") return;
+
+    global.age++;
+    global.phase += 0.056;
+    if (phase >= 6.283) global.phase -= 6.283;
+
+    remaining = 1 - clamp(age / 19, 0, 1);
+    reveal = 1 - remaining * remaining * remaining;
+    gap = 0.74 + 0.26 * reveal;
+    lift = 12 * (1 - reveal);
+    x = scene.x;
+    y = scene.y - (18 - lift) * scene.scale;
+    scale = gap * scene.scale;
+
+    place(sky.sprite, sky.image, x + (-49 + 6 * Math.Sin(phase)) * scale,
+          y + (-46 - 7 * Math.Cos(phase)) * scale, 4);
+    place(mint.sprite, mint.image, x + (48 + 6 * Math.Cos(phase + 0.7)) * scale,
+          y + (-43 + 7 * Math.Sin(phase + 0.7)) * scale, 3);
+    place(lavender.sprite, lavender.image, x + (-47 - 6 * Math.Cos(phase + 1.3)) * scale,
+          y + (45 + 6 * Math.Sin(phase + 1.3)) * scale, 3);
+    place(amber.sprite, amber.image, x + (46 - 6 * Math.Sin(phase + 1.9)) * scale,
+          y + (45 + 6 * Math.Cos(phase + 1.9)) * scale, 4);
+
+    travel = Math.Cos(phase);
+    if (mode == "shutdown" || mode == "reboot") travel = -travel;
+    place(runner.sprite, runner.image, scene.x + travel * 48 * scene.scale,
+          scene.y + 111 * scene.scale, 3);
+    normal_opacity(reveal);
+}
+
+fun display_normal() {
+    global.state = "normal";
+    global.label.text = "";
+    global.answer.text = "";
+    dialog.sprite.SetOpacity(0);
+    entry.sprite.SetOpacity(0);
+    label.sprite.SetOpacity(0);
+    answer.sprite.SetOpacity(0);
+    for (index = 0; index < 12; index++) {
+        bullet.sprites[index].SetOpacity(0);
+    }
+    refresh();
+}
+
+fun show_dialog() {
+    normal_opacity(0);
+    dialog.sprite.SetOpacity(1);
+    entry.sprite.SetOpacity(1);
+    label.sprite.SetOpacity(1);
+    position_dialog();
+}
+
+fun display_password(prompt, bullets) {
+    global.state = "password";
+    global.label.text = prompt;
+    global.answer.text = "";
+    global.bullet.count = clamp(bullets, 0, 12);
+    show_dialog();
+}
+
+fun display_question(prompt, typed) {
+    global.state = "question";
+    global.label.text = prompt;
+    global.answer.text = typed;
+    global.bullet.count = 0;
+    show_dialog();
+}
+
+fun display_message(text) {
+    global.notice.visible = 1;
+    global.notice.text = text;
+    position_notice();
+    notice.sprite.SetOpacity(1);
+}
+
+fun hide_message(text) {
+    if (notice.text == text) {
+        global.notice.visible = 0;
+        notice.sprite.SetOpacity(0);
+    }
+}
+
+fun display_hotplug() {
+    configure_layout();
+    refresh();
+}
+
+configure_layout();
+notice.sprite.SetOpacity(0);
+display_normal();
+
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetDisplayHotplugFunction(display_hotplug);
+Plymouth.SetDisplayNormalFunction(display_normal);
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayQuestionFunction(display_question);
+Plymouth.SetDisplayMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);

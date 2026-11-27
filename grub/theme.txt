@@ -1,0 +1,64 @@
+desktop-color: "#101520"
+desktop-image: "background.png"
+desktop-image-scale-method: "stretch"
+terminal-font: "Grub MY Regular 19"
+title-text: ""
+
++ label {
+    left = 7%
+    top = 13%
+    width = 54%
+    height = 58
+    text = "Start system"
+    font = "Grub MY Bold 40"
+    color = "#e5edff"
+    align = "left"
+}
+
++ boot_menu {
+    left = 7%
+    top = 27%
+    width = 53%
+    height = 48%
+    item_font = "Grub MY Regular 19"
+    selected_item_font = "inherit"
+    item_color = "#e5edff"
+    selected_item_color = "#10223b"
+    item_height = 36
+    item_padding = 12
+    item_spacing = 28
+    icon_width = 32
+    icon_height = 32
+    item_icon_space = 12
+    menu_pixmap_style = "card_*.png"
+    item_pixmap_style = "unselected_*.png"
+    selected_item_pixmap_style = "selected_*.png"
+    scrollbar = true
+    scrollbar_frame = "scrollbar_*.png"
+    scrollbar_thumb = "thumb_*.png"
+    scrollbar_thumb_overlay = true
+    scrollbar_width = 8
+}
+
++ label {
+    id = "__timeout__"
+    left = 7%
+    top = 81%
+    width = 53%
+    height = 23
+    text = "Starting in %ds"
+    font = "Grub MY Regular 14"
+    color = "#a8cdff"
+    align = "left"
+}
+
++ label {
+    left = 7%
+    top = 90%
+    width = 65%
+    height = 24
+    text = "↑↓ Choose    •    Enter Start    •    E Edit"
+    font = "Grub MY Regular 14"
+    color = "#b6c3d9"
+    align = "left"
+}
