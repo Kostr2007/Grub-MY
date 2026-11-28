@@ -1,0 +1,92 @@
+--- a/grub-core/normal/menu.c
++++ b/grub-core/normal/menu.c
+@@ -397,7 +397,7 @@
+   viewers = NULL;
+ }
+ 
+-static void
++static int
+ menu_init (int entry, grub_menu_t menu, int nested)
+ {
+   struct grub_term_output *term;
+@@ -448,6 +448,8 @@
+     grub_print_error ();
+     grub_errno = GRUB_ERR_NONE;
+   }
++
++  return gfxmenu;
+ }
+ 
+ static void
+@@ -572,9 +574,11 @@
+    Esc pressed to exit a sub-menu or switching menu viewers).
+    If the return value is not -1, then *AUTO_BOOT is nonzero iff the menu
+    entry to be executed is a result of an automatic default selection because
+-   of the timeout.  */
++   of the timeout.  KEEP_FRAME is nonzero when an opted-in graphical menu
++   can leave its last frame visible while a boot entry is executed.  */
+ static int
+-run_menu (grub_menu_t menu, int nested, int *auto_boot, int *notify_boot)
++run_menu (grub_menu_t menu, int nested, int *auto_boot, int *notify_boot,
++          int *keep_frame)
+ {
+   grub_uint64_t saved_time;
+   int default_entry, current_entry;
+@@ -582,6 +586,7 @@
+   enum timeout_style timeout_style;
+ 
+   *notify_boot = 1;
++  *keep_frame = 0;
+ 
+   default_entry = get_entry_number (menu, "default");
+ 
+@@ -664,7 +669,8 @@
+   current_entry = default_entry;
+ 
+  refresh:
+-  menu_init (current_entry, menu, nested);
++  *keep_frame = menu_init (current_entry, menu, nested)
++                && grub_env_get ("grub_my_keep_boot_frame") != NULL;
+ 
+   /* Initialize the time.  */
+   saved_time = grub_get_time_ms ();
+@@ -695,6 +701,8 @@
+ 	{
+ 	  grub_env_unset ("timeout");
+           *auto_boot = 1;
++          if (*keep_frame)
++            clear_timeout ();
+ 	  menu_fini ();
+ 	  return default_entry;
+ 	}
+@@ -871,21 +879,27 @@
+       grub_menu_entry_t e;
+       int auto_boot;
+       int notify_boot;
+-
+-      boot_entry = run_menu (menu, nested, &auto_boot, &notify_boot);
++      int keep_frame;
++
++      boot_entry = run_menu (menu, nested, &auto_boot, &notify_boot, &keep_frame);
+       if (boot_entry < 0)
+ 	break;
+ 
+       e = grub_menu_get_entry (menu, boot_entry);
+       if (! e)
+ 	continue; /* Menu is empty.  */
++
++      keep_frame = keep_frame && !e->submenu;
++      if (keep_frame)
++        notify_boot = 0;
+ 
+       if (auto_boot)
+ 	grub_menu_execute_with_fallback (menu, e, autobooted,
+ 					 &execution_callback, &notify_boot);
+       else
+ 	{
+-	  grub_cls ();
++	  if (!keep_frame)
++	    grub_cls ();
+ 	  grub_menu_execute_entry (e, 0);
+ 	}
+       if (autobooted)

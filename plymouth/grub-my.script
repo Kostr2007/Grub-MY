@@ -1,6 +1,6 @@
-# Only the sprites move. Plymouth keeps ownership of the console and of input.
-Window.SetBackgroundTopColor(0.063, 0.082, 0.125);
-Window.SetBackgroundBottomColor(0.043, 0.059, 0.090);
+# The backdrop matches the GRUB and sign-in surfaces.
+Window.SetBackgroundTopColor(16 / 255, 21 / 255, 32 / 255);
+Window.SetBackgroundBottomColor(16 / 255, 21 / 255, 32 / 255);
 Plymouth.SetRefreshRate(30);
 
 sky.source = Image("sky.png");
@@ -27,8 +27,11 @@ notice.sprite = Sprite();
 
 state = "normal";
 mode = Plymouth.GetMode();
-phase = 0;
-age = 0;
+closing = mode == "shutdown" || mode == "reboot";
+clock.start = NULL;
+clock.elapsed = 0;
+scene.ready = 0;
+scene.layout_pending = 1;
 notice.visible = 0;
 label.text = "";
 answer.text = "";
@@ -44,7 +47,8 @@ fun clamp(number, low, high) {
 }
 
 fun scaled(image, width, height) {
-    return image.Scale(Math.Int(width * scene.scale), Math.Int(height * scene.scale));
+    return image.Scale(clamp(Math.Int(width * scene.scale), 1, width * 3),
+                       clamp(Math.Int(height * scene.scale), 1, height * 3));
 }
 
 fun place(sprite, image, x, y, z) {
@@ -52,7 +56,8 @@ fun place(sprite, image, x, y, z) {
 }
 
 fun fit_text(text, size, max_width) {
-    image = Image.Text(text, 0.91, 0.94, 0.99, 1, "Sans " + Math.Int(size * scene.scale), "center");
+    font_size = clamp(Math.Int(size * scene.scale), 11, 60);
+    image = Image.Text(text, 0.91, 0.94, 0.99, 1, "Sans " + font_size, "center");
     if (image.GetWidth() > max_width) {
         height = clamp(Math.Int(image.GetHeight() * max_width / image.GetWidth()), 1, 2048);
         image = image.Scale(Math.Int(max_width), height);
@@ -61,14 +66,14 @@ fun fit_text(text, size, max_width) {
 }
 
 fun position_notice() {
-    if (!notice.visible) return;
-    global.notice.image = fit_text(notice.text, 16, scene.width * 0.86);
+    if (!scene.ready || !notice.visible) return;
+    global.notice.image = fit_text(notice.text, 16, scene.visible_width * 0.86);
     notice.sprite.SetImage(notice.image);
     place(notice.sprite, notice.image, scene.x, scene.bottom - 40 * scene.scale, 8);
 }
 
 fun position_dialog() {
-    if (state == "normal") return;
+    if (!scene.ready || state == "normal") return;
     global.label.image = fit_text(label.text, 21, 456 * scene.scale);
     label.sprite.SetImage(label.image);
     place(label.sprite, label.image, scene.x, scene.y - 42 * scene.scale, 13);
@@ -89,16 +94,7 @@ fun position_dialog() {
     }
 }
 
-fun configure_layout() {
-    global.scene.width = Window.GetWidth();
-    global.scene.height = Window.GetHeight();
-    global.scene.x = Window.GetX() + scene.width / 2;
-    global.scene.y = Window.GetY() + scene.height / 2;
-    global.scene.bottom = Window.GetY() + scene.height;
-    global.scene.scale = clamp(scene.height / 780, 0.55, 2.7);
-    if (scene.scale > scene.width / 570)
-        global.scene.scale = clamp(scene.width / 570, 0.15, 2.7);
-
+fun resize_images() {
     global.sky.image = scaled(sky.source, 116, 116);
     global.mint.image = scaled(mint.source, 116, 116);
     global.lavender.image = scaled(lavender.source, 116, 116);
@@ -120,6 +116,41 @@ fun configure_layout() {
     for (index = 0; index < 12; index++) {
         bullet.sprites[index].SetImage(bullet.image);
     }
+}
+
+fun configure_layout() {
+    width = Window.GetWidth();
+    height = Window.GetHeight();
+    if (width <= 0 || height <= 0) {
+        global.scene.ready = 0;
+        return;
+    }
+    global.scene.layout_pending = 0;
+
+    # Plymouth centers each display in a shared canvas. Use the common visible
+    # area so a smaller or portrait display can still show the whole prompt.
+    visible_width = width;
+    visible_height = height;
+    for (display = 0; Window.GetWidth(display) != NULL; display++) {
+        visible_width = Math.Min(visible_width, Window.GetWidth(display));
+        visible_height = Math.Min(visible_height, Window.GetHeight(display));
+    }
+    x = Window.GetX() + width / 2;
+    y = Window.GetY() + height / 2;
+    if (scene.ready && scene.x == x && scene.y == y &&
+        scene.visible_width == visible_width && scene.visible_height == visible_height) return;
+
+    global.scene.x = x;
+    global.scene.y = y;
+    global.scene.visible_width = visible_width;
+    global.scene.visible_height = visible_height;
+    global.scene.bottom = y + visible_height / 2;
+    global.scene.ready = 1;
+    scale = Math.Min(clamp(visible_height / 780, 0.55, 2.7), visible_width / 570);
+    if (scene.scale != scale) {
+        global.scene.scale = scale;
+        resize_images();
+    }
 
     place(track.sprite, track.image, scene.x, scene.y + 111 * scene.scale, 2);
     place(dialog.sprite, dialog.image, scene.x, scene.y, 10);
@@ -138,34 +169,55 @@ fun normal_opacity(opacity) {
 }
 
 fun refresh() {
-    if (state != "normal") return;
+    if (scene.layout_pending) configure_layout();
+    if (!scene.ready || state != "normal") return;
 
-    global.age++;
-    global.phase += 0.056;
-    if (phase >= 6.283) global.phase -= 6.283;
+    elapsed = clock.elapsed;
+    phase = elapsed * 2.6;
+    reveal = ease(elapsed / 0.42);
+    spread = 0.72 + 0.28 * reveal;
+    drift = 8 * reveal;
+    opacity = reveal;
+    indicator = ease((elapsed - 0.12) / 0.38);
+    if (closing) {
+        # Move inward once, then keep a quiet frame for the rest of shutdown.
+        settle = ease(elapsed / 1.12);
+        spread = 1 - 0.20 * settle;
+        drift = 8 * (1 - settle);
+        opacity = 0.92 - 0.60 * settle;
+        indicator = 0.66 * (1 - settle);
+        phase = -Math.Min(elapsed, 1.12) * 2.6;
+    }
 
-    remaining = 1 - clamp(age / 19, 0, 1);
-    reveal = 1 - remaining * remaining * remaining;
-    gap = 0.74 + 0.26 * reveal;
-    lift = 12 * (1 - reveal);
     x = scene.x;
-    y = scene.y - (18 - lift) * scene.scale;
-    scale = gap * scene.scale;
+    y = scene.y - (18 - 10 * (1 - spread)) * scene.scale;
+    scale = scene.scale;
+    place(sky.sprite, sky.image, x + (-49 * spread + drift * Math.Sin(phase)) * scale,
+          y + (-46 * spread - drift * Math.Cos(phase)) * scale, 4);
+    place(mint.sprite, mint.image, x + (48 * spread + drift * Math.Cos(phase + 0.7)) * scale,
+          y + (-43 * spread + drift * Math.Sin(phase + 0.7)) * scale, 3);
+    place(lavender.sprite, lavender.image, x + (-47 * spread - drift * Math.Cos(phase + 1.3)) * scale,
+          y + (45 * spread + drift * Math.Sin(phase + 1.3)) * scale, 3);
+    place(amber.sprite, amber.image, x + (46 * spread - drift * Math.Sin(phase + 1.9)) * scale,
+          y + (45 * spread + drift * Math.Cos(phase + 1.9)) * scale, 4);
 
-    place(sky.sprite, sky.image, x + (-49 + 6 * Math.Sin(phase)) * scale,
-          y + (-46 - 7 * Math.Cos(phase)) * scale, 4);
-    place(mint.sprite, mint.image, x + (48 + 6 * Math.Cos(phase + 0.7)) * scale,
-          y + (-43 + 7 * Math.Sin(phase + 0.7)) * scale, 3);
-    place(lavender.sprite, lavender.image, x + (-47 - 6 * Math.Cos(phase + 1.3)) * scale,
-          y + (45 + 6 * Math.Sin(phase + 1.3)) * scale, 3);
-    place(amber.sprite, amber.image, x + (46 - 6 * Math.Sin(phase + 1.9)) * scale,
-          y + (45 + 6 * Math.Cos(phase + 1.9)) * scale, 4);
-
-    travel = Math.Cos(phase);
-    if (mode == "shutdown" || mode == "reboot") travel = -travel;
-    place(runner.sprite, runner.image, scene.x + travel * 48 * scene.scale,
+    place(runner.sprite, runner.image, scene.x + Math.Sin(phase) * 48 * scale,
           scene.y + 111 * scene.scale, 3);
-    normal_opacity(reveal);
+    normal_opacity(opacity);
+    track.sprite.SetOpacity(indicator * 0.76);
+    runner.sprite.SetOpacity(indicator);
+}
+
+fun ease(value) {
+    t = clamp(value, 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+fun update_clock(duration) {
+    # Plymouth provides elapsed monotonic time as its first progress argument.
+    # Keep the phase independent of refresh rate and renderer stalls.
+    if (clock.start == NULL || duration < clock.start) global.clock.start = duration;
+    global.clock.elapsed = duration - clock.start;
 }
 
 fun display_normal() {
@@ -221,15 +273,15 @@ fun hide_message(text) {
 }
 
 fun display_hotplug() {
-    configure_layout();
-    refresh();
+    # KMS may remove and add several displays in one event-loop iteration.
+    global.scene.layout_pending = 1;
 }
 
-configure_layout();
 notice.sprite.SetOpacity(0);
 display_normal();
 
 Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetBootProgressFunction(update_clock);
 Plymouth.SetDisplayHotplugFunction(display_hotplug);
 Plymouth.SetDisplayNormalFunction(display_normal);
 Plymouth.SetDisplayPasswordFunction(display_password);

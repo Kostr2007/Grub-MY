@@ -20,9 +20,9 @@ rec {
       mkdir -p "$themeDir/fonts"
       install -m644 theme.txt "$themeDir/theme.txt"
       install -Dm644 Inter-OFL.txt "$out/share/licenses/grub-my/Inter-OFL.txt"
-      python3 make-assets.py "$themeDir"
-
       font=${pkgs.inter}/share/fonts/truetype/InterVariable.ttf
+      python3 make-assets.py "$themeDir" "$font"
+
       range=0x20-0x24f,0x400-0x52f,0x2000-0x206f,0x2190-0x21ff
       grub-mkfont -n 'Grub MY' -r "$range" -s 19 -o "$themeDir/fonts/menu.pf2" "$font"
       grub-mkfont -n 'Grub MY' -r "$range" -s 14 -o "$themeDir/fonts/caption.pf2" "$font"

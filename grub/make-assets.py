@@ -5,16 +5,16 @@ import argparse
 import math
 from pathlib import Path
 
-from PIL import Image, ImageColor, ImageDraw
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 
 SURFACE = "#101520"
-CARD = "#1b2433"
 SKY = "#a8cdff"
 MINT = "#b9e8dd"
 LAVENDER = "#d7c7ff"
 AMBER = "#f6d79c"
-SIZE = (1920, 1080)
+SIZE = (2560, 1440)
+HEADING_SIZE = (300, 56)
 SCALE = 2
 
 
@@ -47,41 +47,56 @@ def rounded_shape(layer, center, size, radius, angle, color, outline):
 
 
 def backdrop():
-    width, height = SIZE
-    gradient = Image.new("RGB", (320, 180))
+    gradient = Image.new("RGB", (640, 360))
+    base = ImageColor.getrgb(SURFACE)
+    tint = ImageColor.getrgb(SKY)
     colors = []
     for y in range(gradient.height):
         for x in range(gradient.width):
-            distance = math.hypot(x / gradient.width - 0.88, y / gradient.height - 0.42)
-            colors.append(mix(SURFACE, SKY, 0.065 * max(0.0, 1.0 - distance)))
+            dx = (x / gradient.width - 0.82) / 0.20
+            dy = (y / gradient.height - 0.49) / 0.46
+            glow = 0.075 * math.exp(-(dx * dx + dy * dy))
+            colors.append(tuple(round(start + (end - start) * glow) for start, end in zip(base, tint)))
     gradient.putdata(colors)
     image = gradient.resize(SIZE, Image.Resampling.BICUBIC).convert("RGBA")
-    art = Image.new("RGBA", (width * SCALE, height * SCALE))
+    art = Image.new("RGBA", tuple(dimension * SCALE for dimension in SIZE))
     draw = ImageDraw.Draw(art)
 
-    for radius in (226, 263, 300):
-        x, y = (1690, 295)
-        box = tuple(round(value * SCALE) for value in (x - radius, y - radius, x + radius, y + radius))
-        draw.arc(box, 190, 343, mix(SURFACE, MINT, 0.26), width=SCALE)
+    # The right alignment keeps the composition visible when GRUB crops to
+    # 4:3. Its quiet left side leaves the interactive rows in the foreground.
+    orbit = tuple(value * SCALE for value in (1843, 423, 2423, 1011))
+    draw.ellipse(orbit, outline=mix(SURFACE, SKY, 0.22), width=SCALE)
 
-    rounded_shape(art, (1620, 366), (410, 180), 82, 35,
-                  mix(SURFACE, SKY, 0.23), mix(SURFACE, SKY, 0.34))
+    rounded_shape(
+        art, (2010, 626), (256, 246), 70, 15,
+        mix(SURFACE, SKY, 0.39), mix(SURFACE, SKY, 0.52),
+    )
+    rounded_shape(
+        art, (2252, 541), (224, 110), 55, -27,
+        mix(SURFACE, MINT, 0.41), mix(SURFACE, MINT, 0.55),
+    )
 
-    outline = [(round(x * SCALE), round(y * SCALE)) for x, y in petal(1645, 686, 164, 6, 0.34)]
-    draw.polygon(outline, fill=mix(SURFACE, LAVENDER, 0.22))
-    draw.line([*outline, outline[0]], fill=mix(SURFACE, LAVENDER, 0.36), width=2 * SCALE)
+    outline = [(round(x * SCALE), round(y * SCALE)) for x, y in petal(2228, 792, 145, 6, 0.31)]
+    draw.polygon(outline, fill=mix(SURFACE, LAVENDER, 0.38))
+    draw.line([*outline, outline[0]], fill=mix(SURFACE, LAVENDER, 0.52), width=2 * SCALE)
 
-    rounded_shape(art, (1350, 711), (135, 132), 46, -18,
-                  mix(SURFACE, MINT, 0.27), mix(SURFACE, MINT, 0.40))
-    rounded_shape(art, (1770, 915), (205, 88), 44, -28,
-                  mix(SURFACE, AMBER, 0.28), mix(SURFACE, AMBER, 0.39))
-
-    for x, y, radius, accent in ((1417, 219, 13, AMBER), (1791, 496, 16, MINT), (1510, 853, 9, SKY)):
-        box = tuple(round(value * SCALE) for value in (x - radius, y - radius, x + radius, y + radius))
-        draw.ellipse(box, fill=mix(SURFACE, accent, 0.49))
+    circle = tuple(value * SCALE for value in (1908, 782, 2046, 920))
+    draw.ellipse(
+        circle, fill=mix(SURFACE, AMBER, 0.47),
+        outline=mix(SURFACE, AMBER, 0.59), width=2 * SCALE,
+    )
 
     image.alpha_composite(art.resize(SIZE, Image.Resampling.LANCZOS))
     return image.convert("RGB")
+
+
+def heading(font_path):
+    image = Image.new("RGBA", tuple(value * SCALE for value in HEADING_SIZE))
+    font = ImageFont.truetype(font_path, 46 * SCALE)
+    axes = font.get_variation_axes()
+    font.set_variation_by_axes([620 if axis["name"] == b"Weight" else axis["default"] for axis in axes])
+    ImageDraw.Draw(image).text((0, 0), "Start system", font=font, anchor="lt", fill="#e5edff")
+    return image.resize(HEADING_SIZE, Image.Resampling.LANCZOS)
 
 
 def nine_slice(directory, prefix, radius, fill, outline=None):
@@ -133,22 +148,24 @@ def icon(style, accent):
         for y, knob in ((12, 15), (18, 22), (24, 18)):
             line([(9, y), (27, y)])
             draw.ellipse(bounds(knob - 2.5, y - 2.5, knob + 2.5, y + 2.5), fill=SURFACE)
-    return image.resize((size, size), Image.Resampling.LANCZOS)
+    return image.resize((32, 32), Image.Resampling.LANCZOS)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path, help="installed GRUB theme directory")
-    target = parser.parse_args().target
+    parser.add_argument("font", type=Path, help="Inter variable font")
+    args = parser.parse_args()
+    target = args.target
     icons = target / "icons"
     icons.mkdir(parents=True, exist_ok=True)
 
     backdrop().save(target / "background.png", optimize=True)
-    nine_slice(target, "card", 21, CARD, "#2d394b")
+    heading(args.font).save(target / "heading.png", optimize=True)
     # GRUB uses the slices as padding. Equal item pads keep icons and labels
     # aligned when the selection changes.
-    nine_slice(target, "unselected", 11, "#222e40")
-    nine_slice(target, "selected", 11, SKY)
+    nine_slice(target, "unselected", 12, "#1b2433", "#2d394b")
+    nine_slice(target, "selected", 12, SKY)
     nine_slice(target, "scrollbar", 2, "#253041")
     nine_slice(target, "thumb", 2, "#697d9b")
 
