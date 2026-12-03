@@ -1,4 +1,10 @@
+![Material You / Экран загрузки](docs/material-you-suite.svg)
+
 # Grub-MY
+
+> **Экран загрузки** · Две согласованные темы: меню GRUB и заставка Plymouth.
+
+[Запись загрузки в UEFI-виртуальной машине](#запись-загрузки-в-uefi-виртуальной-машине) · [Подключение в NixOS](#подключение-в-nixos) · [Сборка](#сборка)
 
 Темы Material You для меню GRUB и заставки Plymouth. У них общая тёмная палитра и геометрические формы. GRUB отображает штатные пункты загрузчика, в том числе поколения NixOS. Фон отрисовывается в 2560×1440 и сохраняет пропорции в режиме 4:3. После запуска ядра фигуры мягко расходятся и переходят в спокойный цикл ожидания. При выключении движение завершается статичным кадром.
 
@@ -42,3 +48,11 @@ nix build .#grub-theme .#plymouth-theme
 ```
 
 Пакеты для `x86_64-linux` устанавливают темы в `share/grub/themes/grub-my` и `share/plymouth/themes/grub-my`. PNG генерируются при сборке. Для меню используется Inter под [SIL Open Font License](grub/Inter-OFL.txt).
+
+## Экосистема Material You
+
+Связанные части рабочего стола, которые можно подключать отдельно.
+
+[Wallpaper-MY](https://github.com/Kostr2007/Wallpaper-MY) · генератор обоев  
+[Material-You-Terminal](https://github.com/Kostr2007/Material-You-Terminal) · палитра терминала  
+[Wallpaper-Parallax-i3](https://github.com/Kostr2007/Wallpaper-Parallax-i3) · движение обоев
